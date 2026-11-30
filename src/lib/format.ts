@@ -20,3 +20,13 @@ export function formatter(locale: Locale) {
 }
 
 export type Formatter = ReturnType<typeof formatter>;
+
+/** An ISO date (YYYY-MM-DD) written out in the page's language: "November 26, 2026" or "26 de novembro de 2026". */
+export function formatDate(iso: string, locale: Locale): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(NUMBER_LOCALE[locale], {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}

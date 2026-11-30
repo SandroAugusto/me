@@ -1,16 +1,34 @@
 import type { ReactNode } from "react";
 import { content } from "@/content";
-import { ARTICLES, articlePaths, type ArticleSlug } from "@/content/writing";
-import { PATHS, SITE, type Locale } from "@/lib/site";
+import { ARTICLES, articlePath, articlePaths, type ArticleSlug } from "@/content/writing";
+import { formatDate } from "@/lib/format";
+import { articleOgPath } from "@/lib/og-image";
+import { HTML_LANG, PATHS, SITE, type Locale } from "@/lib/site";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { Logo } from "./Logo";
 
 /** Header, title block and footer of an article, in the page's language. */
 export function ArticleShell({ slug, locale, children }: { slug: ArticleSlug; locale: Locale; children: ReactNode }) {
   const c = content[locale];
-  const text = ARTICLES[slug].text[locale];
+  const article = ARTICLES[slug];
+  const text = article.text[locale];
+  const url = SITE.url + articlePath(slug, locale);
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: text.title,
+    description: text.summary,
+    inLanguage: HTML_LANG[locale],
+    datePublished: article.published,
+    dateModified: article.updated,
+    url,
+    mainEntityOfPage: url,
+    image: SITE.url + articleOgPath(slug, locale),
+    author: { "@type": "Person", name: SITE.person, url: SITE.url, sameAs: [SITE.linkedin, SITE.github] },
+  };
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="site-header">
         <div className="wrap bar">
           <a className="brand" href={PATHS[locale]} aria-label={SITE.person}>
@@ -29,7 +47,9 @@ export function ArticleShell({ slug, locale, children }: { slug: ArticleSlug; lo
         <article>
           <p className="eyebrow mono">{text.meta}</p>
           <h1 className="article-title">{text.title}</h1>
-          <p className="article-byline">{SITE.person}</p>
+          <p className="article-byline">
+            {SITE.person} · <time dateTime={article.published}>{formatDate(article.published, locale)}</time>
+          </p>
           <div className="article-body">{children}</div>
         </article>
       </main>
