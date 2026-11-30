@@ -10,6 +10,9 @@ export interface ArticleText {
 
 export interface Article {
   slug: string;
+  /** ISO dates (YYYY-MM-DD). `updated` changes only when the article's content does. */
+  published: string;
+  updated: string;
   text: Record<Locale, ArticleText>;
 }
 
@@ -21,6 +24,8 @@ export interface Article {
 export const ARTICLES = {
   "semantic-cache-false-hits": {
     slug: "semantic-cache-false-hits",
+    published: "2026-11-26",
+    updated: "2026-11-27",
     text: {
       en: {
         title: "Similar is not the same: measuring false hits in semantic caches",
@@ -38,6 +43,8 @@ export const ARTICLES = {
   },
   "time-in-range": {
     slug: "time-in-range",
+    published: "2026-11-26",
+    updated: "2026-11-27",
     text: {
       en: {
         title: "How long does a liquidity range last? Testing the textbook formula on public prices",

@@ -17,6 +17,8 @@ src/
       writing/       one page per article, served at /writing/<slug>/
     (pt)/            Portuguese root layout and page, served at /pt/
       pt/writing/    the same articles in Portuguese, at /pt/writing/<slug>/
+    og/              share card of each article, exported as /og/<locale>/<slug>/card.png
+    global-not-found.tsx   the 404 page, in both languages
     sitemap.ts       sitemap.xml, generated from the locales and the articles
     robots.ts        robots.txt
   articles/<slug>/   an article: en.tsx, pt.tsx and the figures both quote, data.ts
@@ -31,7 +33,7 @@ All copy lives in `src/content`. Both languages implement the `Content` interfac
 
 ## Articles
 
-Every article exists in English and in Portuguese. Titles and summaries for both are in `src/content/writing.ts`, which the home page, the article header, the metadata and the sitemap read.
+Every article exists in English and in Portuguese. Titles, summaries and the `published` and `updated` dates are in `src/content/writing.ts`, which the home page, the article header, the metadata, the structured data, the share card and the sitemap read. Change `updated` only when the article's content changes: it is the `lastmod` search engines see.
 
 The prose is written twice, in `src/articles/<slug>/en.tsx` and `pt.tsx`. The figures are written once, in `src/articles/<slug>/data.ts`, as numbers with a note of where each comes from; both versions format them through `src/lib/format.ts` (`1,524` and `0.757` in English, `1.524` and `0,757` in Portuguese). Every figure comes from the repository the article links to, so when that repository's results change, the number is changed in `data.ts` and both languages follow. A change to the argument itself still has to be made in both files.
 
