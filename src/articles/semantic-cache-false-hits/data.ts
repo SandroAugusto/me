@@ -69,18 +69,35 @@ export const CROSS_ENCODER = {
 export const TRACK_A = {
   questions: 1524,
   sampledPerKind: 150,
-  /** Threshold only. */
-  wrongAtThreshold: { threshold: 0.75, relatedServedPct: 42 },
+  /** Threshold only, with the hand labels: related questions served a wrong answer, low and high end. */
+  wrongAtThreshold: { threshold: 0.75, relatedServedPct: [38, 40] },
   onePercent: { threshold: 0.907, rewritesReusedPct: 29.5 },
   /** Rewrites that matched a different cached question, at thresholds up to `upTo`. */
   otherOriginal: { pct: 3.3, upTo: 0.7 },
-  /** qwen2.5:3b judge. */
-  smallJudge: { relatedAcceptedPct: 7.3, secondsPerQuery: 2.2 },
+  /** qwen2.5:3b judge, with the hand labels. Seconds per query on CPU in the last two runs. */
+  smallJudge: { relatedAcceptedPct: 6.0, secondsPerQuery: [1.2, 2.3] },
   /** qwen2.5:7b judge, on CPU. */
   largeJudge: { secondsPerQuery: 9.2, p95Seconds: 13.9 },
 } as const;
 
-/** Wrong answers / answers saved per 1,000 queries with a close match, by share of related traffic. */
+/**
+ * Hand labels for Track A hits on a different cached question (data/mqp-labels.csv
+ * in the repository), at the threshold below. Wrong-answer rates are shown counting
+ * every such hit as wrong, and with the labels (low and high end, since some stay unknown).
+ */
+export const HAND_LABELS = {
+  pairs: 79,
+  labeled: 71,
+  unknown: 8,
+  threshold: 0.7,
+  relatedWrongPct: { allWrong: 77.3, labeled: [71.3, 75.3] },
+  maxDropPoints: 7,
+} as const;
+
+/**
+ * Wrong answers / answers saved per 1,000 queries with a close match, by share of related traffic.
+ * Counts every hit on a different cached question as wrong, so wrong answers are an upper bound.
+ */
 export const PER_THOUSAND = {
   relatedSharesPct: [0, 10, 25, 50],
   policies: [

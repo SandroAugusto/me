@@ -25,7 +25,7 @@ export const ARTICLES = {
   "semantic-cache-false-hits": {
     slug: "semantic-cache-false-hits",
     published: "2026-11-26",
-    updated: "2026-11-27",
+    updated: "2026-12-13",
     text: {
       en: {
         title: "Similar is not the same: measuring false hits in semantic caches",

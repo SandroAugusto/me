@@ -1,6 +1,7 @@
 import { formatter } from "@/lib/format";
 import {
   CROSS_ENCODER,
+  HAND_LABELS,
   JUDGE_ON_PAIRS,
   OTHER_EMBEDDING_MODELS,
   PAIRS,
@@ -118,7 +119,8 @@ export function SemanticCacheEn() {
       <p>Three things changed.</p>
       <p>
         Real questions separate better, but not enough. At a threshold of {n(TRACK_A.wrongAtThreshold.threshold, 2)},
-        the cache still gave a wrong answer to {pct(TRACK_A.wrongAtThreshold.relatedServedPct)} of related questions.
+        the cache still gave a wrong answer to {n(TRACK_A.wrongAtThreshold.relatedServedPct[0])} to{" "}
+        {pct(TRACK_A.wrongAtThreshold.relatedServedPct[1])} of related questions.
         To get that under 1% I needed a threshold of {n(TRACK_A.onePercent.threshold, 3)}, which reused only{" "}
         {pct(TRACK_A.onePercent.rewritesReusedPct, 1)} of rewrites.
       </p>
@@ -167,8 +169,9 @@ export function SemanticCacheEn() {
         </table>
       </div>
       <p>
-        The 3B judge saves more than a 0.85 threshold, but it also gives more wrong answers, and it adds about{" "}
-        {n(TRACK_A.smallJudge.secondsPerQuery, 1)} seconds per query on CPU. It&rsquo;s a different point on the same
+        The 3B judge saves more than a 0.85 threshold, but it also gives more wrong answers, and it adds{" "}
+        {n(TRACK_A.smallJudge.secondsPerQuery[0], 1)} to {n(TRACK_A.smallJudge.secondsPerQuery[1], 1)} seconds per
+        query on CPU, depending on the run. It&rsquo;s a different point on the same
         curve. Experiment 2 made the judge look better than it is: my one-word hard negatives were easy, and real
         near-misses aren&rsquo;t.
       </p>
@@ -180,10 +183,16 @@ export function SemanticCacheEn() {
         policy gets about one hit in ten wrong, or worse.
       </p>
       <p>
-        One limitation applies to all the Track A numbers. The dataset only labels each question against its own original, so
-        when a query hits a <em>different</em> cached question, I count it as wrong even though there&rsquo;s no label
-        saying so. That makes the wrong-answer numbers an upper bound and the answers saved a lower bound. I exported
-        those hits to label by hand, and I&rsquo;ll update this article with the corrected numbers.
+        The dataset only labels each question against its own original. So when a query hits a <em>different</em>{" "}
+        cached question, there&rsquo;s no label saying if the answer is right. I labeled those hits by hand. For each
+        one I asked if the answer to the cached question would answer the query. Of the {n(HAND_LABELS.pairs)} pairs,{" "}
+        {n(HAND_LABELS.labeled)} got a label and {n(HAND_LABELS.unknown)} stayed unknown, so the numbers that depend on
+        them are ranges. Most of them were wrong answers. At {n(HAND_LABELS.threshold, 2)}, related questions got a
+        wrong answer {n(HAND_LABELS.relatedWrongPct.labeled[0], 1)} to {pct(HAND_LABELS.relatedWrongPct.labeled[1], 1)}{" "}
+        of the time, against {pct(HAND_LABELS.relatedWrongPct.allWrong, 1)} when I counted all of them as wrong. The
+        labels lower the wrong-answer numbers by 1 to {n(HAND_LABELS.maxDropPoints)} points and don&rsquo;t change any
+        conclusion. The table and the shares above still count every one of these hits as wrong, so read them as an
+        upper bound.
       </p>
 
       <h2>A model trained for the task didn&rsquo;t help</h2>
