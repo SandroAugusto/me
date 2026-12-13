@@ -17,51 +17,50 @@ export function SemanticCacheEn() {
   return (
     <>
       <p className="article-lead">
-        A semantic cache reuses a previous LLM answer when a new question is &ldquo;close enough&rdquo; to one it has
-        already seen. I measured how often &ldquo;close enough&rdquo; returns the answer to a different question. The
-        short version: in the configurations I tested, tuning the similarity threshold could not make the cache safe
-        without giving up most of its savings, and the second fix, an LLM judge, looked perfect on my own test set and
-        much weaker on real questions.
+        A semantic cache reuses an earlier LLM answer when a new question is &ldquo;close enough&rdquo; to one it has
+        seen before. I wanted to know how often &ldquo;close enough&rdquo; gives back the answer to a different
+        question. In the setups I tested, I couldn&rsquo;t find a similarity threshold that made the cache safe and
+        still kept most of the savings. Adding an LLM judge looked perfect on my own test set, and then did much worse
+        on real questions.
       </p>
 
       <h2>Why this matters</h2>
       <p>
-        Semantic caching is one of the standard patterns in an LLM gateway, next to model routing and confidence
-        thresholds. The appeal is obvious: a cache hit costs no model call. The failure mode is less obvious. A cache
-        miss costs money; a false hit returns a confident, well-written answer to a question nobody asked. In a domain
-        like clinical trials, &ldquo;what are the inclusion criteria?&rdquo; and &ldquo;what are the exclusion
-        criteria?&rdquo; should never share an answer.
+        Semantic caching is a common pattern in LLM gateways, along with model routing and confidence thresholds. A
+        cache hit means no model call, so it saves money. A miss costs you a call. A false hit is worse: the user gets
+        a confident, well-written answer to a question they didn&rsquo;t ask. In clinical trials, &ldquo;what are the
+        inclusion criteria?&rdquo; and &ldquo;what are the exclusion criteria?&rdquo; should never get the same answer.
       </p>
       <p>
-        My hypothesis was that questions on the same topic with a different meaning sit as close together in embedding
-        space as true paraphrases do. If that holds, no threshold can tell them apart.
+        My hypothesis was that questions on the same topic but with a different meaning are as close in embedding space
+        as real paraphrases. If that&rsquo;s true, no threshold can separate them.
       </p>
 
       <h2>Experiment 1: the threshold alone</h2>
       <p>
-        I wrote {n(PAIRS.total)} question pairs about clinical trials: {n(PAIRS.paraphrases)} paraphrases that should
-        share an answer, {n(PAIRS.hardNegatives)} &ldquo;hard negatives&rdquo; that change one thing (an antonym, a
-        negation, an entity, a number, the scope, or who acts on whom), and {n(PAIRS.unrelated)} unrelated pairs. I
-        embedded them with <code>nomic-embed-text</code> and swept the threshold from {n(THRESHOLD_ONLY.sweep[0], 2)} to{" "}
-        {n(THRESHOLD_ONLY.sweep[1], 2)}.
+        I wrote {n(PAIRS.total)} pairs of questions about clinical trials. {n(PAIRS.paraphrases)} are paraphrases that
+        should share an answer. {n(PAIRS.hardNegatives)} are &ldquo;hard negatives&rdquo;, where I changed one thing:
+        an antonym, a negation, an entity, a number, the scope, or who does what to whom. The other{" "}
+        {n(PAIRS.unrelated)} are unrelated. I embedded them with <code>nomic-embed-text</code> and swept the threshold
+        from {n(THRESHOLD_ONLY.sweep[0], 2)} to {n(THRESHOLD_ONLY.sweep[1], 2)}.
       </p>
       <p>
-        The hypothesis was too optimistic. Hard negatives were not as close as paraphrases; they were{" "}
-        <strong>closer</strong>. Paraphrases averaged {n(THRESHOLD_ONLY.paraphraseMean, 3)} cosine similarity; every
-        hard-negative category averaged between {n(THRESHOLD_ONLY.hardNegativeCategoryMeans[0], 2)} and{" "}
+        I was wrong, and in the bad direction. Hard negatives weren&rsquo;t as close as paraphrases. They were{" "}
+        <strong>closer</strong>. Paraphrases averaged {n(THRESHOLD_ONLY.paraphraseMean, 3)} cosine similarity, and
+        every hard-negative category averaged between {n(THRESHOLD_ONLY.hardNegativeCategoryMeans[0], 2)} and{" "}
         {n(THRESHOLD_ONLY.hardNegativeCategoryMeans[1], 2)}. &ldquo;Does the sponsor pay the participant?&rdquo; and
         &ldquo;Does the participant pay the sponsor?&rdquo; scored {n(THRESHOLD_ONLY.roleSwapSimilarity, 3)}.
       </p>
       <p>
-        That turns the threshold into a trap. Raising it removes good hits before it removes bad ones. The lowest
-        threshold that blocked every hard negative was above {n(THRESHOLD_ONLY.safeThresholdAbove, 2)} in all three
-        embedding configurations, and at that point the cache reused {pct(THRESHOLD_ONLY.paraphrasesReusedAtSafePct)}{" "}
-        of paraphrases. This is not a calibration problem; it is a property of what embeddings capture. They are good
-        at topic and weak at the small details that change an answer.
+        So raising the threshold drops good hits before it drops bad ones. In all three embedding setups, the lowest
+        threshold that blocked every hard negative was above {n(THRESHOLD_ONLY.safeThresholdAbove, 2)}, and at that
+        point the cache reused {pct(THRESHOLD_ONLY.paraphrasesReusedAtSafePct)} of paraphrases. Better calibration
+        won&rsquo;t fix this. Embeddings are good at capturing the topic and bad at the small details that change the
+        answer.
       </p>
       <p>
-        It is not a property of one model either. I repeated the sweep with <code>mxbai-embed-large</code> and with the
-        multilingual <code>bge-m3</code>. In both, every hard-negative category averaged higher than the paraphrases (
+        I checked whether this was just one model. I ran the same sweep with <code>mxbai-embed-large</code> and with
+        the multilingual <code>bge-m3</code>. Both had every hard-negative category above the paraphrases (
         {OTHER_EMBEDDING_MODELS.map((m, i) => (
           <span key={m.model}>
             {i > 0 ? "; " : ""}
@@ -69,16 +68,15 @@ export function SemanticCacheEn() {
             {n(m.paraphraseMean, 3)}
           </span>
         ))}
-        ), and the threshold that blocked every hard negative reused no paraphrase.
+        ), and the threshold that blocked every hard negative reused no paraphrase at all.
       </p>
 
       <h2>Experiment 2: adding an LLM judge</h2>
       <p>
-        The natural next step is to let the threshold propose a candidate and ask a small local model whether one
-        answer fits both questions. At a permissive threshold of {n(JUDGE_ON_PAIRS.threshold, 2)},{" "}
-        <code>qwen2.5:7b</code> kept every paraphrase and rejected all {n(JUDGE_ON_PAIRS.rejectedGuided)} hard
-        negatives with a guided prompt ({n(JUDGE_ON_PAIRS.rejectedPlain)} of {n(PAIRS.hardNegatives)} with a plain
-        one).
+        The next idea was to let the threshold pick a candidate and ask a small local model if one answer works for
+        both questions. With a loose threshold of {n(JUDGE_ON_PAIRS.threshold, 2)}, <code>qwen2.5:7b</code> kept every
+        paraphrase and rejected all {n(JUDGE_ON_PAIRS.rejectedGuided)} hard negatives with a guided prompt (
+        {n(JUDGE_ON_PAIRS.rejectedPlain)} of {n(PAIRS.hardNegatives)} with a plain one).
       </p>
       <figure className="article-figure">
         <img
@@ -90,58 +88,55 @@ export function SemanticCacheEn() {
         <figcaption>Paraphrases reused vs. hard negatives accepted, threshold only and threshold plus a judge.</figcaption>
       </figure>
       <p>
-        Two results from this round shaped how I evaluate everything after it. First, <code>llama3.2:3b</code> answered
-        &ldquo;different&rdquo; to every pair: zero wrong answers and zero savings. Any evaluation that reports only
-        safety would have called it perfect, so savings and errors always have to be reported together. Second, 0
-        errors in {n(PAIRS.hardNegatives)} hard negatives still allows a true error rate of about{" "}
-        {pct(JUDGE_ON_PAIRS.ruleOfThreePct)} at 95% confidence. A clean result on a small set is a signal, not a
-        guarantee.
+        Two things from this round changed how I evaluated everything after it. First, <code>llama3.2:3b</code> said
+        &ldquo;different&rdquo; for every pair. Zero wrong answers, zero savings. If I had only looked at errors, it
+        would have looked perfect, so from here on I always report savings and errors together. Second, 0 errors in{" "}
+        {n(PAIRS.hardNegatives)} hard negatives still allows a real error rate of about{" "}
+        {pct(JUDGE_ON_PAIRS.ruleOfThreePct)} at 95% confidence. A clean result on a small set doesn&rsquo;t guarantee
+        much.
       </p>
       <p>
-        I also asked each judge twice, with the two questions swapped. A judge that decides on meaning should not care
-        about the order. The 3B judge changed its answer on {n(JUDGE_ON_PAIRS.flippedByOrder.small)} of the{" "}
-        {n(PAIRS.total)} pairs, all paraphrases. The 7B judge changed on {n(JUDGE_ON_PAIRS.flippedByOrder.large)}, and
-        that pair was its one miss: requiring both orders to agree removed it, at twice the calls. The cost is easy to
-        state as a break-even. At this threshold the 7B judge only saved time when the answer it replaced took more
-        than about {n(JUDGE_ON_PAIRS.breakEvenSeconds.oneOrder[0], 1)} to{" "}
+        I also asked each judge twice, with the two questions swapped. If the judge decides on meaning, the order
+        shouldn&rsquo;t matter. The 3B judge changed its answer on {n(JUDGE_ON_PAIRS.flippedByOrder.small)} of the{" "}
+        {n(PAIRS.total)} pairs, all of them paraphrases. The 7B judge changed on{" "}
+        {n(JUDGE_ON_PAIRS.flippedByOrder.large)}, and that pair was its only miss. Requiring both orders to agree fixed
+        it, but doubled the calls. In time, at this threshold, the 7B judge only paid off when the answer it replaced
+        took more than about {n(JUDGE_ON_PAIRS.breakEvenSeconds.oneOrder[0], 1)} to{" "}
         {n(JUDGE_ON_PAIRS.breakEvenSeconds.oneOrder[1], 1)} seconds to generate, or{" "}
         {n(JUDGE_ON_PAIRS.breakEvenSeconds.bothOrders, 1)} seconds when asked in both orders.
       </p>
 
       <h2>Track A: real questions against a whole cache</h2>
       <p>
-        My pairs were written by changing one word, which is exactly the kind of difference an LLM spots easily. So I
-        reran the idea on real patient questions from the Medical Question Pairs dataset (McCreery et al., KDD 2020):{" "}
-        {n(TRACK_A.questions)} questions, each with a doctor-written rewrite that keeps the intent and a related
-        question with similar keywords and a different answer. All {n(TRACK_A.questions)} originals went into the
-        cache, and {n(TRACK_A.sampledPerKind)} rewrites plus {n(TRACK_A.sampledPerKind)} related questions searched the
-        entire cache, as they would in production.
+        I wrote my pairs by changing one word, and that&rsquo;s exactly the kind of difference an LLM catches easily.
+        So I tried again with real patient questions from the Medical Question Pairs dataset (McCreery et al., KDD
+        2020): {n(TRACK_A.questions)} questions, each with a rewrite by a doctor that keeps the intent, and a related
+        question that uses similar words but needs a different answer. I put all {n(TRACK_A.questions)} originals in
+        the cache. Then {n(TRACK_A.sampledPerKind)} rewrites and {n(TRACK_A.sampledPerKind)} related questions searched
+        the whole cache, like they would in production.
       </p>
-      <p>Three things changed:</p>
-      <ul className="article-list">
-        <li>
-          <strong>Real questions separate better, but not enough.</strong> At a threshold of{" "}
-          {n(TRACK_A.wrongAtThreshold.threshold, 2)}, the cache still served a wrong answer to{" "}
-          {pct(TRACK_A.wrongAtThreshold.relatedServedPct)} of related questions. Getting that below 1% took a threshold
-          of {n(TRACK_A.onePercent.threshold, 3)}, which reused only {pct(TRACK_A.onePercent.rewritesReusedPct, 1)} of
-          rewrites.
-        </li>
-        <li>
-          <strong>A whole cache adds errors of its own.</strong> Even with no tricky traffic,{" "}
-          {pct(TRACK_A.otherOriginal.pct, 1)} of rewrites matched a different cached question at thresholds up to{" "}
-          {n(TRACK_A.otherOriginal.upTo, 2)}. Testing isolated pairs hides this entirely.
-        </li>
-        <li>
-          <strong>The judge was much weaker.</strong> <code>qwen2.5:3b</code> let through{" "}
-          {pct(TRACK_A.smallJudge.relatedAcceptedPct, 1)} of related questions (versus 0 of {n(PAIRS.hardNegatives)} in
-          Experiment 2) and rejected a third of valid rewrites. A larger judge, <code>qwen2.5:7b</code>, was more
-          lenient rather than more accurate, at {n(TRACK_A.largeJudge.secondsPerQuery, 1)} seconds per query on CPU
-          (p95 {n(TRACK_A.largeJudge.p95Seconds, 1)} seconds).
-        </li>
-      </ul>
+      <p>Three things changed.</p>
       <p>
-        The useful way to compare policies turned out to be wrong answers and answers saved per 1,000 queries that have
-        a close match in the cache, for different shares of related questions in the traffic:
+        Real questions separate better, but not enough. At a threshold of {n(TRACK_A.wrongAtThreshold.threshold, 2)},
+        the cache still gave a wrong answer to {pct(TRACK_A.wrongAtThreshold.relatedServedPct)} of related questions.
+        To get that under 1% I needed a threshold of {n(TRACK_A.onePercent.threshold, 3)}, which reused only{" "}
+        {pct(TRACK_A.onePercent.rewritesReusedPct, 1)} of rewrites.
+      </p>
+      <p>
+        A full cache also brings its own errors. Even without tricky traffic, {pct(TRACK_A.otherOriginal.pct, 1)} of
+        rewrites matched a different cached question at thresholds up to {n(TRACK_A.otherOriginal.upTo, 2)}. You
+        don&rsquo;t see this when you test pairs one by one.
+      </p>
+      <p>
+        And the judge did much worse. <code>qwen2.5:3b</code> let {pct(TRACK_A.smallJudge.relatedAcceptedPct, 1)} of
+        related questions through (it was 0 of {n(PAIRS.hardNegatives)} in Experiment 2) and rejected a third of the
+        valid rewrites. A bigger judge, <code>qwen2.5:7b</code>, accepted more of everything instead of getting more
+        accurate, and took {n(TRACK_A.largeJudge.secondsPerQuery, 1)} seconds per query on CPU (p95{" "}
+        {n(TRACK_A.largeJudge.p95Seconds, 1)} seconds).
+      </p>
+      <p>
+        The comparison that ended up being useful is wrong answers and answers saved per 1,000 queries that have a close
+        match in the cache, for different shares of related questions in the traffic:
       </p>
       <div className="article-table">
         <table>
@@ -172,34 +167,34 @@ export function SemanticCacheEn() {
         </table>
       </div>
       <p>
-        The 3B judge saves more than a 0.85 threshold but also serves more wrong answers, and it adds about{" "}
-        {n(TRACK_A.smallJudge.secondsPerQuery, 1)} seconds per query on CPU. It moves along the same trade-off curve
-        instead of escaping it. The honest conclusion is that Experiment 2 overstated the judge: hand-written, one-word
-        hard negatives are easy; real near-misses are not.
+        The 3B judge saves more than a 0.85 threshold, but it also gives more wrong answers, and it adds about{" "}
+        {n(TRACK_A.smallJudge.secondsPerQuery, 1)} seconds per query on CPU. It&rsquo;s a different point on the same
+        curve. Experiment 2 made the judge look better than it is: my one-word hard negatives were easy, and real
+        near-misses aren&rsquo;t.
       </p>
       <p>
-        The same table reads differently as the share of served cache hits that are wrong, which is what a user
-        actually experiences. With 25% related traffic, that is {pct(WRONG_SHARE_AT_25.threshold085, 1)} for the 0.85
-        threshold, {pct(WRONG_SHARE_AT_25.judge3b, 1)} for the 3B judge, and {pct(WRONG_SHARE_AT_25.threshold080, 1)}{" "}
-        and {pct(WRONG_SHARE_AT_25.judge7b, 1)} for the 0.80 threshold and the 7B judge. At 50% related traffic, every
-        policy serves a wrong answer on roughly one hit in ten or more.
+        From the user&rsquo;s side, what matters is how many of the cache hits they get are wrong. With 25% related
+        traffic, that&rsquo;s {pct(WRONG_SHARE_AT_25.threshold085, 1)} for the 0.85 threshold,{" "}
+        {pct(WRONG_SHARE_AT_25.judge3b, 1)} for the 3B judge, and {pct(WRONG_SHARE_AT_25.threshold080, 1)} and{" "}
+        {pct(WRONG_SHARE_AT_25.judge7b, 1)} for the 0.80 threshold and the 7B judge. With 50% related traffic, every
+        policy gets about one hit in ten wrong, or worse.
       </p>
       <p>
-        One caveat applies to every Track A number. The dataset labels each question only against its own original, so
-        a hit on a <em>different</em> cached question is counted as wrong without a label saying so. The wrong-answer
-        figures are therefore an upper bound and the answers saved a lower bound. Those hits are now exported for
-        labeling by hand, and this article will be updated with the corrected figures.
+        One limitation applies to all the Track A numbers. The dataset only labels each question against its own original, so
+        when a query hits a <em>different</em> cached question, I count it as wrong even though there&rsquo;s no label
+        saying so. That makes the wrong-answer numbers an upper bound and the answers saved a lower bound. I exported
+        those hits to label by hand, and I&rsquo;ll update this article with the corrected numbers.
       </p>
 
-      <h2>A model trained for the task did not help</h2>
+      <h2>A model trained for the task didn&rsquo;t help</h2>
       <p>
-        The obvious objection to an LLM judge is that a model trained to decide whether two questions are equivalent
-        should do this better and far cheaper. I tested one: a cross-encoder trained on duplicate questions (
-        <code>{CROSS_ENCODER.model}</code>). On my hand-written pairs it was worse than any judge that worked: at a
-        score threshold of {n(CROSS_ENCODER.onPairs.threshold, 2)} it reused{" "}
+        The obvious question is why use an LLM at all, if there are models trained to tell whether two questions mean
+        the same thing. They should be better and much cheaper. I tested one, a cross-encoder trained on duplicate
+        questions (<code>{CROSS_ENCODER.model}</code>). On my hand-written pairs it did worse than every judge that
+        worked: at a score threshold of {n(CROSS_ENCODER.onPairs.threshold, 2)} it reused{" "}
         {pct(CROSS_ENCODER.onPairs.paraphrasesReusedPct)} of paraphrases and still accepted{" "}
-        {pct(CROSS_ENCODER.onPairs.hardNegativesAcceptedPct)} of hard negatives. On the real questions, compared pair
-        by pair with the plain similarity threshold at the same share of related questions accepted, it reused fewer
+        {pct(CROSS_ENCODER.onPairs.hardNegativesAcceptedPct)} of hard negatives. On the real questions, compared pair by
+        pair with the plain similarity threshold at the same share of related questions accepted, it reused fewer
         rewrites:
       </p>
       <div className="article-table">
@@ -225,67 +220,63 @@ export function SemanticCacheEn() {
         </table>
       </div>
       <p>
-        It is cheap, about {n(CROSS_ENCODER.millisecondsPerPair)} milliseconds per pair on CPU, but it sits below the
-        threshold it was meant to improve on. This is one model, trained on general questions and used on medical ones,
-        so it does not show that no such model would work. It shows that &ldquo;use a model trained for
-        equivalence&rdquo; is not an automatic fix, and that it has to be measured on your own questions like
-        everything else here.
+        It&rsquo;s cheap, about {n(CROSS_ENCODER.millisecondsPerPair)} milliseconds per pair on CPU, but it did worse
+        than the threshold it was supposed to beat. This is one model, trained on general questions and tested on
+        medical ones, so it doesn&rsquo;t prove that no model like it would work. What it shows is that picking a model
+        trained for equivalence doesn&rsquo;t solve the problem by itself. You still have to measure it on your own
+        questions.
       </p>
 
       <h2>What I would do when designing a semantic cache</h2>
       <ul className="article-list">
         <li>
-          <strong>Start from a wrong-answer budget, not a threshold.</strong> Decide how many wrong answers per 1,000
-          queries the product can tolerate, then pick the policy that saves the most within that budget. A default like
-          0.75 says nothing about either number.
+          First decide how many wrong answers you can live with, say 1 in 1,000 queries. Then pick the policy that saves
+          the most without going over that. The usual 0.75 default doesn&rsquo;t answer either question.
         </li>
         <li>
-          <strong>Evaluate against the whole cache with real near-misses.</strong> Pair tests miss neighbor collisions,
-          and hand-written negatives flatter any judge.
+          Test against the whole cache, with real near-misses. Pair tests miss collisions with other cached questions,
+          and hand-written negatives make any judge look good.
         </li>
         <li>
-          <strong>Report savings and errors side by side,</strong> as a function of the traffic mix, because the right
-          policy changes with how often related-but-different questions arrive. Only production traffic can answer
-          that.
+          Report savings and errors together, for different traffic mixes. The right policy depends on how often
+          related-but-different questions show up, and only production traffic tells you that.
         </li>
         <li>
-          <strong>Fail closed.</strong> Use embeddings to retrieve candidates, not to decide that two questions are
-          equivalent, and when the decision is unclear, call the model.
+          Fail closed. Use embeddings to find candidates, and don&rsquo;t let them decide on their own that two
+          questions are the same. When it&rsquo;s unclear, call the model.
         </li>
         <li>
-          <strong>Equivalent questions are not enough.</strong> A cached answer can be stale, or belong to a user with
-          different permissions, a different document version or a different conversation. None of that is visible to
-          an embedding; it has to be part of the cache key or the reuse decision. This experiment does not test it.
+          The same question isn&rsquo;t always the same answer. A cached answer can be stale, or belong to a user with
+          other permissions, another document version or another conversation. An embedding sees none of that, so it
+          has to go in the cache key or in the reuse decision. I didn&rsquo;t test this here.
         </li>
         <li>
-          <strong>Treat a judge as a trade-off, not a fix.</strong> It costs latency on most hits and, with small
-          models, does not clearly beat a stricter threshold. Whether it pays off depends on how expensive the answer
-          it saves is.
+          A judge adds latency on most hits, and with small models it doesn&rsquo;t clearly beat a stricter threshold.
+          It&rsquo;s worth it only when the answer it saves is expensive to generate.
         </li>
       </ul>
 
       <h2>Limitations</h2>
       <p>
-        One domain, one language, short questions, and small samples: 5 pairs per hard-negative category in Experiments
-        1 and 2, and {n(TRACK_A.sampledPerKind)} + {n(TRACK_A.sampledPerKind)} queries in Track A. Labels are human
-        judgment. Both orders were judged on the hand-written pairs only; Track A still judges one. Frontier models may
+        One domain, one language, short questions and small samples: 5 pairs per hard-negative category in Experiments
+        1 and 2, and {n(TRACK_A.sampledPerKind)} + {n(TRACK_A.sampledPerKind)} queries in Track A. The labels are human
+        judgment. I only judged both orders on the hand-written pairs; Track A still judges one. Frontier models may
         judge better, at a much higher price per check.
       </p>
       <p>
-        Judges ran on free CPU runners, and the latency there is not stable: the same 3B judge took{" "}
+        The judges ran on free CPU runners, and latency there isn&rsquo;t stable. The same 3B judge took{" "}
         {n(JUDGE_ON_PAIRS.latencyBetweenRuns[0], 1)} seconds per call in one run and{" "}
-        {n(JUDGE_ON_PAIRS.latencyBetweenRuns[1], 1)} in the next. Read the latencies and break-even times as orders of
-        magnitude. Latency on a GPU would be much lower and was not measured. One verdict of that judge also changed
-        between those two runs, at temperature 0, which is a reminder that a result on a small set can move by a pair.
+        {n(JUDGE_ON_PAIRS.latencyBetweenRuns[1], 1)} in the next, so treat the latencies and break-even times as orders
+        of magnitude. On a GPU they would be much lower, and I didn&rsquo;t measure that. One verdict from that judge
+        also changed between the two runs, at temperature 0. On a small set, one pair can move a result.
       </p>
       <p>
-        The cross-encoder was tested pair by pair, not against the whole cache, and only one was tested. A
-        cross-encoder trained on questions from the same domain, and a bidirectional entailment check, are still
-        untested.
+        I tested the cross-encoder pair by pair, not against the whole cache, and only one of them. A cross-encoder
+        trained on questions from the same domain, and a check for entailment in both directions, are still untested.
       </p>
       <p>
-        Code, data and raw results are on <a href={REPO}>GitHub</a>, and every number above comes from runs committed
-        there by GitHub Actions.
+        The code, data and raw results are on <a href={REPO}>GitHub</a>. Every number above comes from runs that GitHub
+        Actions committed there.
       </p>
     </>
   );

@@ -17,54 +17,52 @@ export function SemanticCachePt() {
   return (
     <>
       <p className="article-lead">
-        Um cache semântico reaproveita uma resposta anterior de um LLM quando uma pergunta nova está &ldquo;perto o
-        bastante&rdquo; de outra que ele já viu. Medi com que frequência &ldquo;perto o bastante&rdquo; devolve a
-        resposta de uma pergunta diferente. A versão curta: nas configurações que testei, ajustar o limiar de
-        similaridade não tornou o cache seguro sem abrir mão da maior parte da economia, e a segunda correção, um juiz
-        LLM, pareceu perfeita no meu próprio conjunto de teste e bem mais fraca em perguntas reais.
+        Um cache semântico reaproveita uma resposta antiga de um LLM quando chega uma pergunta parecida com outra que
+        ele já viu. Eu queria saber quantas vezes esse &ldquo;parecida&rdquo; devolve a resposta de outra pergunta. Nas
+        configurações que testei, nenhum limiar de similaridade deixou o cache seguro sem perder a maior parte da
+        economia. Tentei também um juiz LLM. Ele pareceu perfeito no meu conjunto de teste. Em perguntas reais, foi bem
+        pior.
       </p>
 
       <h2>Por que isso importa</h2>
       <p>
-        Cache semântico é um dos padrões usuais em um gateway de LLM, ao lado de roteamento de modelos e limiares de
-        confiança. O atrativo é óbvio: um acerto de cache não custa nenhuma chamada ao modelo. O modo de falha é menos
-        óbvio. Um erro de cache custa dinheiro; um falso acerto devolve uma resposta segura e bem escrita para uma
-        pergunta que ninguém fez. Em um domínio como ensaios clínicos, &ldquo;quais são os critérios de
-        inclusão?&rdquo; e &ldquo;quais são os critérios de exclusão?&rdquo; nunca deveriam compartilhar uma resposta.
+        Cache semântico é um padrão comum em gateways de LLM, junto com roteamento de modelos e limiares de confiança.
+        Acerto de cache é uma chamada ao modelo a menos. Erro de cache custa uma chamada. O problema é o falso acerto: o
+        usuário recebe uma resposta segura e bem escrita para uma pergunta que ele não fez. Em ensaios clínicos,
+        &ldquo;quais são os critérios de inclusão?&rdquo; e &ldquo;quais são os critérios de exclusão?&rdquo; nunca
+        podem receber a mesma resposta.
       </p>
       <p>
-        Minha hipótese era que perguntas sobre o mesmo assunto com significado diferente ficam tão próximas no espaço
-        de embeddings quanto paráfrases verdadeiras. Se isso vale, nenhum limiar consegue separá-las.
+        Minha hipótese era esta. Perguntas sobre o mesmo assunto, mas com sentido diferente, ficam tão perto no espaço
+        de embeddings quanto paráfrases de verdade. Se for assim, nenhum limiar separa as duas.
       </p>
 
       <h2>Experimento 1: só o limiar</h2>
       <p>
-        Escrevi {n(PAIRS.total)} pares de perguntas sobre ensaios clínicos: {n(PAIRS.paraphrases)} paráfrases que
-        deveriam compartilhar uma resposta, {n(PAIRS.hardNegatives)} &ldquo;negativos difíceis&rdquo; que mudam uma
-        coisa só (um antônimo, uma negação, uma entidade, um número, o escopo ou quem age sobre quem) e{" "}
-        {n(PAIRS.unrelated)} pares sem relação. Gerei os embeddings com <code>nomic-embed-text</code> e variei o limiar
-        de {n(THRESHOLD_ONLY.sweep[0], 2)} a {n(THRESHOLD_ONLY.sweep[1], 2)}.
+        Escrevi {n(PAIRS.total)} pares de perguntas sobre ensaios clínicos. {n(PAIRS.paraphrases)} são paráfrases, que
+        deveriam ter a mesma resposta. {n(PAIRS.hardNegatives)} são &ldquo;negativos difíceis&rdquo;: mudei uma coisa
+        só, como um antônimo, uma negação, uma entidade, um número, o escopo ou quem faz o quê com quem. Os outros{" "}
+        {n(PAIRS.unrelated)} não têm relação nenhuma. Gerei os embeddings com <code>nomic-embed-text</code> e variei o
+        limiar de {n(THRESHOLD_ONLY.sweep[0], 2)} a {n(THRESHOLD_ONLY.sweep[1], 2)}.
       </p>
       <p>
-        A hipótese era otimista demais. Os negativos difíceis não estavam tão próximos quanto as paráfrases; estavam{" "}
-        <strong>mais próximos</strong>. As paráfrases tiveram similaridade de cosseno média de{" "}
-        {n(THRESHOLD_ONLY.paraphraseMean, 3)}; todas as categorias de negativos difíceis tiveram média entre{" "}
+        Errei. E errei para o lado ruim. Os negativos difíceis não ficaram tão perto quanto as paráfrases. Ficaram{" "}
+        <strong>mais perto</strong>. A similaridade de cosseno média das paráfrases foi{" "}
+        {n(THRESHOLD_ONLY.paraphraseMean, 3)}. A de cada categoria de negativo difícil ficou entre{" "}
         {n(THRESHOLD_ONLY.hardNegativeCategoryMeans[0], 2)} e {n(THRESHOLD_ONLY.hardNegativeCategoryMeans[1], 2)}.
         &ldquo;O patrocinador paga o participante?&rdquo; e &ldquo;O participante paga o patrocinador?&rdquo; (as
         perguntas do conjunto são em inglês) marcaram {n(THRESHOLD_ONLY.roleSwapSimilarity, 3)}.
       </p>
       <p>
-        Isso transforma o limiar em uma armadilha. Subir o limiar remove acertos bons antes de remover os ruins. O
-        menor limiar que bloqueou todos os negativos difíceis ficou acima de {n(THRESHOLD_ONLY.safeThresholdAbove, 2)}{" "}
-        nas três configurações de embedding, e nesse ponto o cache reaproveitava{" "}
-        {pct(THRESHOLD_ONLY.paraphrasesReusedAtSafePct)} das paráfrases. Não é um problema de calibração; é uma
-        propriedade do que os embeddings capturam. Eles são bons em assunto e fracos nos pequenos detalhes que mudam
-        uma resposta.
+        Na prática, subir o limiar tira primeiro os acertos bons. Nas três configurações de embedding, o menor limiar
+        que bloqueou todos os negativos difíceis ficou acima de {n(THRESHOLD_ONLY.safeThresholdAbove, 2)}. Nesse ponto,
+        o cache reaproveitava {pct(THRESHOLD_ONLY.paraphrasesReusedAtSafePct)} das paráfrases. Não adianta calibrar
+        melhor. Embedding capta bem o assunto e capta mal os detalhes pequenos que mudam a resposta.
       </p>
       <p>
-        Também não é uma propriedade de um modelo só. Repeti a varredura com o <code>mxbai-embed-large</code> e com o{" "}
-        <code>bge-m3</code>, multilíngue. Nos dois, todas as categorias de negativos difíceis tiveram média maior do que
-        a das paráfrases (
+        Fui ver se era coisa de um modelo só. Repeti tudo com o <code>mxbai-embed-large</code> e com o{" "}
+        <code>bge-m3</code>, que é multilíngue. Deu o mesmo. Nos dois, todas as categorias de negativos difíceis ficaram
+        acima das paráfrases (
         {OTHER_EMBEDDING_MODELS.map((m, i) => (
           <span key={m.model}>
             {i > 0 ? "; " : ""}
@@ -72,16 +70,16 @@ export function SemanticCachePt() {
             {n(m.paraphraseMean, 3)}
           </span>
         ))}
-        ), e o limiar que bloqueou todos os negativos difíceis não reaproveitou nenhuma paráfrase.
+        ). E o limiar que bloqueou todos os negativos difíceis não reaproveitou nenhuma paráfrase.
       </p>
 
       <h2>Experimento 2: acrescentando um juiz LLM</h2>
       <p>
-        O passo natural seguinte é deixar o limiar propor um candidato e perguntar a um modelo local pequeno se uma
-        única resposta serve para as duas perguntas. Com um limiar permissivo de {n(JUDGE_ON_PAIRS.threshold, 2)}, o{" "}
-        <code>qwen2.5:7b</code> manteve todas as paráfrases e rejeitou os {n(JUDGE_ON_PAIRS.rejectedGuided)} negativos
-        difíceis com um prompt guiado ({n(JUDGE_ON_PAIRS.rejectedPlain)} de {n(PAIRS.hardNegatives)} com um prompt
-        simples).
+        O passo seguinte foi deixar o limiar escolher um candidato e perguntar a um modelo local pequeno se uma
+        resposta serve para as duas perguntas. Com um limiar folgado, de {n(JUDGE_ON_PAIRS.threshold, 2)}, o{" "}
+        <code>qwen2.5:7b</code> manteve todas as paráfrases. Com um prompt guiado, rejeitou os{" "}
+        {n(JUDGE_ON_PAIRS.rejectedGuided)} negativos difíceis. Com um prompt simples, rejeitou{" "}
+        {n(JUDGE_ON_PAIRS.rejectedPlain)} de {n(PAIRS.hardNegatives)}.
       </p>
       <figure className="article-figure">
         <img
@@ -96,61 +94,55 @@ export function SemanticCachePt() {
         </figcaption>
       </figure>
       <p>
-        Dois resultados dessa rodada moldaram a forma como avalio tudo o que veio depois. Primeiro, o{" "}
-        <code>llama3.2:3b</code> respondeu &ldquo;diferente&rdquo; para todos os pares: zero respostas erradas e zero
-        economia. Qualquer avaliação que reportasse só a segurança o chamaria de perfeito; por isso economia e erros
-        têm de ser reportados sempre juntos. Segundo, 0 erros em {n(PAIRS.hardNegatives)} negativos difíceis ainda é
-        compatível com uma taxa de erro verdadeira de cerca de {pct(JUDGE_ON_PAIRS.ruleOfThreePct)}, com 95% de
-        confiança. Um resultado limpo em um conjunto pequeno é um sinal, não uma garantia.
+        Duas coisas dessa rodada mudaram o jeito como avaliei o resto. A primeira: o <code>llama3.2:3b</code> respondeu
+        &ldquo;diferente&rdquo; para todos os pares. Zero erro, zero economia. Olhando só os erros, ele seria perfeito.
+        Desde então, reporto sempre economia e erro juntos. A segunda: 0 erros em {n(PAIRS.hardNegatives)} negativos
+        difíceis ainda permite uma taxa de erro real de cerca de {pct(JUDGE_ON_PAIRS.ruleOfThreePct)}, com 95% de
+        confiança. Resultado limpo num conjunto pequeno garante pouco.
       </p>
       <p>
-        Também perguntei duas vezes a cada juiz, com as duas perguntas trocadas de lugar. Um juiz que decide pelo
-        significado não deveria se importar com a ordem. O juiz 3B mudou de resposta em{" "}
-        {n(JUDGE_ON_PAIRS.flippedByOrder.small)} dos {n(PAIRS.total)} pares, todos paráfrases. O juiz 7B mudou em{" "}
-        {n(JUDGE_ON_PAIRS.flippedByOrder.large)}, e esse par era o seu único erro: exigir que as duas ordens concordem
-        eliminou o erro, ao custo do dobro de chamadas. O custo fica fácil de expressar como ponto de equilíbrio. Com
-        esse limiar, o juiz 7B só economizou tempo quando a resposta que ele substituía levava mais de cerca de{" "}
+        Também perguntei duas vezes a cada juiz, trocando as perguntas de lugar. Se o juiz decide pelo sentido, a ordem
+        não deveria mudar nada. Mudou. O juiz 3B trocou de resposta em {n(JUDGE_ON_PAIRS.flippedByOrder.small)} dos{" "}
+        {n(PAIRS.total)} pares, todos paráfrases. O 7B trocou em {n(JUDGE_ON_PAIRS.flippedByOrder.large)}, e esse par
+        era o único erro dele. Exigir que as duas ordens concordassem resolveu, mas dobrou as chamadas. E tem o custo
+        de tempo. Com esse limiar, o juiz 7B só compensou quando a resposta que ele evitava levava mais de{" "}
         {n(JUDGE_ON_PAIRS.breakEvenSeconds.oneOrder[0], 1)} a {n(JUDGE_ON_PAIRS.breakEvenSeconds.oneOrder[1], 1)}{" "}
-        segundos para ser gerada, ou {n(JUDGE_ON_PAIRS.breakEvenSeconds.bothOrders, 1)} segundos quando perguntado nas
-        duas ordens.
+        segundos para ser gerada. Perguntando nas duas ordens, mais de{" "}
+        {n(JUDGE_ON_PAIRS.breakEvenSeconds.bothOrders, 1)} segundos.
       </p>
 
       <h2>Track A: perguntas reais contra um cache inteiro</h2>
       <p>
-        Meus pares foram escritos trocando uma palavra, exatamente o tipo de diferença que um LLM percebe com
-        facilidade. Então refiz a ideia com perguntas reais de pacientes, do conjunto Medical Question Pairs (McCreery
-        et al., KDD 2020): {n(TRACK_A.questions)} perguntas, cada uma com uma reescrita feita por um médico que mantém
-        a intenção e uma pergunta relacionada, com palavras-chave parecidas e resposta diferente. As{" "}
-        {n(TRACK_A.questions)} originais foram para o cache, e {n(TRACK_A.sampledPerKind)} reescritas mais{" "}
-        {n(TRACK_A.sampledPerKind)} perguntas relacionadas buscaram no cache inteiro, como fariam em produção.
+        Meus pares foram escritos trocando uma palavra. Esse tipo de diferença um LLM pega fácil. Então tentei de novo
+        com perguntas reais de pacientes, do conjunto Medical Question Pairs (McCreery et al., KDD 2020). São{" "}
+        {n(TRACK_A.questions)} perguntas. Cada uma tem uma reescrita feita por um médico, com a mesma intenção, e uma
+        pergunta relacionada, com palavras parecidas e outra resposta. Coloquei as {n(TRACK_A.questions)} originais no
+        cache. Depois, {n(TRACK_A.sampledPerKind)} reescritas e {n(TRACK_A.sampledPerKind)} perguntas relacionadas
+        buscaram no cache inteiro, como seria em produção.
       </p>
-      <p>Três coisas mudaram:</p>
-      <ul className="article-list">
-        <li>
-          <strong>Perguntas reais se separam melhor, mas não o suficiente.</strong> Com limiar de{" "}
-          {n(TRACK_A.wrongAtThreshold.threshold, 2)}, o cache ainda serviu uma resposta errada para{" "}
-          {pct(TRACK_A.wrongAtThreshold.relatedServedPct)} das perguntas relacionadas. Para ficar abaixo de 1% foi
-          preciso um limiar de {n(TRACK_A.onePercent.threshold, 3)}, que reaproveitou só{" "}
-          {pct(TRACK_A.onePercent.rewritesReusedPct, 1)} das reescritas.
-        </li>
-        <li>
-          <strong>Um cache inteiro acrescenta erros próprios.</strong> Mesmo sem tráfego capcioso,{" "}
-          {pct(TRACK_A.otherOriginal.pct, 1)} das reescritas casaram com uma pergunta diferente do cache em limiares de
-          até {n(TRACK_A.otherOriginal.upTo, 2)}. Testar pares isolados esconde isso por completo.
-        </li>
-        <li>
-          <strong>O juiz foi bem mais fraco.</strong> O <code>qwen2.5:3b</code> deixou passar{" "}
-          {pct(TRACK_A.smallJudge.relatedAcceptedPct, 1)} das perguntas relacionadas (contra 0 de{" "}
-          {n(PAIRS.hardNegatives)} no Experimento 2) e rejeitou um terço das reescritas válidas. Um juiz maior, o{" "}
-          <code>qwen2.5:7b</code>, foi mais leniente em vez de mais preciso, a{" "}
-          {n(TRACK_A.largeJudge.secondsPerQuery, 1)} segundos por consulta em CPU (p95 de{" "}
-          {n(TRACK_A.largeJudge.p95Seconds, 1)} segundos).
-        </li>
-      </ul>
+      <p>Três coisas mudaram.</p>
       <p>
-        A forma útil de comparar políticas acabou sendo respostas erradas e respostas economizadas a cada {n(1000)}{" "}
-        consultas que têm uma pergunta próxima no cache, para diferentes proporções de perguntas relacionadas no
-        tráfego:
+        Perguntas reais se separam melhor. Mas não o suficiente. Com limiar de{" "}
+        {n(TRACK_A.wrongAtThreshold.threshold, 2)}, o cache ainda errou a resposta de{" "}
+        {pct(TRACK_A.wrongAtThreshold.relatedServedPct)} das perguntas relacionadas. Para ficar abaixo de 1%, precisei
+        de um limiar de {n(TRACK_A.onePercent.threshold, 3)}. Com ele, só {pct(TRACK_A.onePercent.rewritesReusedPct, 1)}{" "}
+        das reescritas foram reaproveitadas.
+      </p>
+      <p>
+        Um cache cheio também tem erro próprio. Mesmo sem perguntas feitas para confundir, {pct(TRACK_A.otherOriginal.pct, 1)} das
+        reescritas caíram em outra pergunta do cache, em limiares de até {n(TRACK_A.otherOriginal.upTo, 2)}. Testando
+        par por par, isso nem aparece.
+      </p>
+      <p>
+        E o juiz piorou bastante. O <code>qwen2.5:3b</code> deixou passar {pct(TRACK_A.smallJudge.relatedAcceptedPct, 1)}{" "}
+        das perguntas relacionadas (no Experimento 2 tinham sido 0 de {n(PAIRS.hardNegatives)}). E rejeitou um terço das
+        reescritas válidas. O juiz maior, o <code>qwen2.5:7b</code>, não acertou mais. Só aceitou mais de tudo. E levou{" "}
+        {n(TRACK_A.largeJudge.secondsPerQuery, 1)} segundos por consulta em CPU (p95 de{" "}
+        {n(TRACK_A.largeJudge.p95Seconds, 1)} segundos).
+      </p>
+      <p>
+        A comparação que funcionou foi contar respostas erradas e respostas economizadas a cada {n(1000)} consultas com
+        uma pergunta próxima no cache. Fiz isso para diferentes proporções de perguntas relacionadas no tráfego:
       </p>
       <div className="article-table">
         <table>
@@ -181,37 +173,35 @@ export function SemanticCachePt() {
         </table>
       </div>
       <p>
-        O juiz 3B economiza mais do que um limiar de {n(0.85, 2)}, mas também serve mais respostas erradas, e
-        acrescenta cerca de {n(TRACK_A.smallJudge.secondsPerQuery, 1)} segundos por consulta em CPU. Ele se desloca ao
-        longo da mesma curva de compromisso em vez de escapar dela. A conclusão honesta é que o Experimento 2
-        superestimou o juiz: negativos difíceis escritos à mão, de uma palavra só, são fáceis; quase-acertos reais não
-        são.
+        O juiz 3B economiza mais que um limiar de {n(0.85, 2)}. Só que também erra mais, e ainda acrescenta cerca de{" "}
+        {n(TRACK_A.smallJudge.secondsPerQuery, 1)} segundos por consulta em CPU. É outro ponto da mesma curva. O
+        Experimento 2 fez o juiz parecer melhor do que ele é. Meus negativos difíceis, de uma palavra só, eram fáceis.
+        Os quase-acertos reais não são.
       </p>
       <p>
-        A mesma tabela se lê de outro jeito quando vista como a proporção dos acertos servidos que estão errados, que é
-        o que o usuário de fato experimenta. Com 25% de tráfego relacionado, são{" "}
-        {pct(WRONG_SHARE_AT_25.threshold085, 1)} para o limiar de {n(0.85, 2)}, {pct(WRONG_SHARE_AT_25.judge3b, 1)}{" "}
-        para o juiz 3B, e {pct(WRONG_SHARE_AT_25.threshold080, 1)} e {pct(WRONG_SHARE_AT_25.judge7b, 1)} para o limiar
-        de {n(0.8, 2)} e o juiz 7B. Com 50% de tráfego relacionado, todas as políticas servem uma resposta errada em
-        cerca de um a cada dez acertos, ou mais.
+        Para o usuário, o que importa é quantos dos acertos que ele recebe estão errados. Com 25% de tráfego
+        relacionado, são {pct(WRONG_SHARE_AT_25.threshold085, 1)} no limiar de {n(0.85, 2)} e{" "}
+        {pct(WRONG_SHARE_AT_25.judge3b, 1)} com o juiz 3B. No limiar de {n(0.8, 2)} e com o juiz 7B, são{" "}
+        {pct(WRONG_SHARE_AT_25.threshold080, 1)} e {pct(WRONG_SHARE_AT_25.judge7b, 1)}. Com 50% de tráfego relacionado,
+        todas as políticas erram mais ou menos um acerto em cada dez, ou mais.
       </p>
       <p>
-        Uma ressalva vale para todos os números do Track A. O conjunto de dados rotula cada pergunta apenas em relação
-        à sua própria original, então um acerto em uma pergunta <em>diferente</em> do cache é contado como errado sem
-        que haja um rótulo dizendo isso. Os números de respostas erradas são, portanto, um limite superior, e os de
-        respostas economizadas, um limite inferior. Esses acertos agora são exportados para rotulagem manual, e este
-        artigo será atualizado com os números corrigidos.
+        Uma ressalva vale para todos os números do Track A. O conjunto de dados só rotula cada pergunta em relação à
+        própria original. Então, quando uma consulta cai numa pergunta <em>diferente</em> do cache, eu conto como erro,
+        mesmo sem rótulo dizendo isso. Os números de resposta errada são um limite superior. Os de resposta economizada,
+        um limite inferior. Exportei esses casos para rotular à mão, e vou atualizar este artigo com os números
+        corrigidos.
       </p>
 
       <h2>Um modelo treinado para a tarefa não ajudou</h2>
       <p>
-        A objeção óbvia a um juiz LLM é que um modelo treinado para decidir se duas perguntas são equivalentes deveria
-        fazer isso melhor e por muito menos. Testei um: um cross-encoder treinado com perguntas duplicadas (
-        <code>{CROSS_ENCODER.model}</code>). Nos meus pares escritos à mão ele foi pior do que qualquer juiz que
-        funcionou: com limiar de pontuação de {n(CROSS_ENCODER.onPairs.threshold, 2)}, reaproveitou{" "}
+        A pergunta óbvia: por que usar um LLM, se existem modelos treinados para dizer se duas perguntas querem dizer a
+        mesma coisa? Eles deveriam ser melhores e bem mais baratos. Testei um, um cross-encoder treinado com perguntas
+        duplicadas (<code>{CROSS_ENCODER.model}</code>). Nos meus pares escritos à mão, ele foi pior que todos os
+        juízes que funcionaram. Com limiar de pontuação de {n(CROSS_ENCODER.onPairs.threshold, 2)}, reaproveitou{" "}
         {pct(CROSS_ENCODER.onPairs.paraphrasesReusedPct)} das paráfrases e ainda aceitou{" "}
-        {pct(CROSS_ENCODER.onPairs.hardNegativesAcceptedPct)} dos negativos difíceis. Nas perguntas reais, comparado
-        par a par com o limiar de similaridade simples, na mesma proporção de perguntas relacionadas aceitas, ele
+        {pct(CROSS_ENCODER.onPairs.hardNegativesAcceptedPct)} dos negativos difíceis. Nas perguntas reais, comparei par
+        a par com o limiar de similaridade simples, na mesma proporção de perguntas relacionadas aceitas. Ele
         reaproveitou menos reescritas:
       </p>
       <div className="article-table">
@@ -237,43 +227,39 @@ export function SemanticCachePt() {
         </table>
       </div>
       <p>
-        Ele é barato, cerca de {n(CROSS_ENCODER.millisecondsPerPair)} milissegundos por par em CPU, mas fica abaixo do
-        limiar que deveria melhorar. É um modelo só, treinado com perguntas gerais e usado em perguntas médicas, então
-        isso não mostra que nenhum modelo desse tipo funcionaria. Mostra que &ldquo;use um modelo treinado para
-        equivalência&rdquo; não é uma correção automática, e que ele precisa ser medido nas suas próprias perguntas,
-        como todo o resto aqui.
+        É barato, cerca de {n(CROSS_ENCODER.millisecondsPerPair)} milissegundos por par em CPU. Mas foi pior que o
+        limiar que deveria superar. É um modelo só, treinado com perguntas gerais e testado em perguntas médicas. Isso
+        não prova que nenhum modelo parecido funcionaria. Prova que escolher um modelo treinado para equivalência não
+        resolve sozinho. Ainda é preciso medir nas suas perguntas.
       </p>
 
       <h2>O que eu faria ao projetar um cache semântico</h2>
       <ul className="article-list">
         <li>
-          <strong>Comece por um orçamento de respostas erradas, não por um limiar.</strong> Decida quantas respostas
-          erradas a cada {n(1000)} consultas o produto tolera e então escolha a política que mais economiza dentro
-          desse orçamento. Um padrão como {n(0.75, 2)} não diz nada sobre nenhum dos dois números.
+          Primeiro, decida quantas respostas erradas você aceita. Por exemplo, 1 a cada {n(1000)} consultas. Depois,
+          escolha a política que mais economiza sem passar disso. O padrão de {n(0.75, 2)} não responde nenhuma das duas
+          coisas.
         </li>
         <li>
-          <strong>Avalie contra o cache inteiro, com quase-acertos reais.</strong> Testes com pares não veem colisões
-          entre vizinhos, e negativos escritos à mão favorecem qualquer juiz.
+          Teste contra o cache inteiro, com quase-acertos reais. Teste com pares não pega colisão com outras perguntas
+          do cache. E negativo escrito à mão faz qualquer juiz parecer bom.
         </li>
         <li>
-          <strong>Reporte economia e erros lado a lado,</strong> em função da composição do tráfego, porque a política
-          certa muda conforme a frequência com que chegam perguntas relacionadas, mas diferentes. Só o tráfego de
-          produção responde isso.
+          Reporte economia e erro juntos, para diferentes misturas de tráfego. A política certa depende de quantas
+          perguntas relacionadas, mas diferentes, chegam. Só o tráfego de produção diz isso.
         </li>
         <li>
-          <strong>Falhe fechado.</strong> Use embeddings para recuperar candidatos, não para decidir que duas perguntas
-          são equivalentes, e quando a decisão não for clara, chame o modelo.
+          Falhe fechado. Use embedding para achar candidatos. Não deixe o embedding decidir sozinho que duas perguntas
+          são iguais. Na dúvida, chame o modelo.
         </li>
         <li>
-          <strong>Perguntas equivalentes não bastam.</strong> Uma resposta em cache pode estar desatualizada ou
-          pertencer a um usuário com outras permissões, a outra versão do documento ou a outra conversa. Nada disso é
-          visível para um embedding; tem de fazer parte da chave do cache ou da decisão de reaproveitar. Este
-          experimento não testa isso.
+          Mesma pergunta nem sempre é mesma resposta. A resposta em cache pode estar velha. Pode ser de um usuário com
+          outras permissões, de outra versão do documento ou de outra conversa. O embedding não vê nada disso. Isso tem
+          de entrar na chave do cache ou na decisão de reaproveitar. Não testei isso aqui.
         </li>
         <li>
-          <strong>Trate um juiz como um compromisso, não como uma correção.</strong> Ele custa latência na maioria dos
-          acertos e, com modelos pequenos, não supera claramente um limiar mais rígido. Se compensa depende de quão
-          cara é a resposta que ele economiza.
+          O juiz acrescenta latência na maioria dos acertos. Com modelos pequenos, não ganha claramente de um limiar
+          mais rígido. Só vale a pena quando a resposta que ele evita é cara de gerar.
         </li>
       </ul>
 
@@ -281,24 +267,23 @@ export function SemanticCachePt() {
       <p>
         Um domínio, um idioma, perguntas curtas e amostras pequenas: 5 pares por categoria de negativo difícil nos
         Experimentos 1 e 2, e {n(TRACK_A.sampledPerKind)} + {n(TRACK_A.sampledPerKind)} consultas no Track A. Os
-        rótulos são julgamento humano. As duas ordens foram julgadas só nos pares escritos à mão; o Track A ainda julga
-        uma. Modelos de fronteira talvez julguem melhor, a um preço muito maior por verificação.
+        rótulos são julgamento humano. Só julguei as duas ordens nos pares escritos à mão. O Track A ainda julga uma.
+        Modelos de fronteira talvez julguem melhor, mas custam bem mais por verificação.
       </p>
       <p>
-        Os juízes rodaram em runners gratuitos de CPU, e a latência ali não é estável: o mesmo juiz 3B levou{" "}
-        {n(JUDGE_ON_PAIRS.latencyBetweenRuns[0], 1)} segundo por chamada em uma execução e{" "}
-        {n(JUDGE_ON_PAIRS.latencyBetweenRuns[1], 1)} na seguinte. Leia as latências e os pontos de equilíbrio como
-        ordens de grandeza. A latência em GPU seria muito menor e não foi medida. Um veredito desse juiz também mudou
-        entre essas duas execuções, com temperatura 0, o que lembra que um resultado em um conjunto pequeno pode variar
-        em um par.
+        Os juízes rodaram em runners gratuitos de CPU, e lá a latência varia. O mesmo juiz 3B levou{" "}
+        {n(JUDGE_ON_PAIRS.latencyBetweenRuns[0], 1)} segundo por chamada numa execução e{" "}
+        {n(JUDGE_ON_PAIRS.latencyBetweenRuns[1], 1)} na seguinte. Então leia latências e pontos de equilíbrio como
+        ordem de grandeza. Em GPU seriam bem menores, e isso eu não medi. Um veredito desse juiz também mudou entre as
+        duas execuções, com temperatura 0. Num conjunto pequeno, um par muda o resultado.
       </p>
       <p>
-        O cross-encoder foi testado par a par, não contra o cache inteiro, e só um foi testado. Um cross-encoder
-        treinado com perguntas do mesmo domínio e uma verificação de implicação bidirecional continuam sem teste.
+        Testei o cross-encoder par a par, e não contra o cache inteiro. E testei só um. Um cross-encoder treinado com
+        perguntas do mesmo domínio continua sem teste. Uma verificação de implicação nos dois sentidos também.
       </p>
       <p>
-        Código, dados e resultados brutos estão no <a href={REPO}>GitHub</a> (em inglês), e todos os números acima vêm
-        de execuções commitadas lá pelo GitHub Actions.
+        O código, os dados e os resultados brutos estão no <a href={REPO}>GitHub</a> (em inglês). Todos os números
+        acima vêm de execuções que o GitHub Actions commitou lá.
       </p>
     </>
   );
