@@ -1,6 +1,7 @@
 import { formatter } from "@/lib/format";
 import {
   CROSS_ENCODER,
+  HAND_LABELS,
   JUDGE_ON_PAIRS,
   OTHER_EMBEDDING_MODELS,
   PAIRS,
@@ -124,7 +125,8 @@ export function SemanticCachePt() {
       <p>
         Perguntas reais se separam melhor. Mas não o suficiente. Com limiar de{" "}
         {n(TRACK_A.wrongAtThreshold.threshold, 2)}, o cache ainda errou a resposta de{" "}
-        {pct(TRACK_A.wrongAtThreshold.relatedServedPct)} das perguntas relacionadas. Para ficar abaixo de 1%, precisei
+        {n(TRACK_A.wrongAtThreshold.relatedServedPct[0])} a {pct(TRACK_A.wrongAtThreshold.relatedServedPct[1])} das
+        perguntas relacionadas. Para ficar abaixo de 1%, precisei
         de um limiar de {n(TRACK_A.onePercent.threshold, 3)}. Com ele, só {pct(TRACK_A.onePercent.rewritesReusedPct, 1)}{" "}
         das reescritas foram reaproveitadas.
       </p>
@@ -173,8 +175,9 @@ export function SemanticCachePt() {
         </table>
       </div>
       <p>
-        O juiz 3B economiza mais que um limiar de {n(0.85, 2)}. Só que também erra mais, e ainda acrescenta cerca de{" "}
-        {n(TRACK_A.smallJudge.secondsPerQuery, 1)} segundos por consulta em CPU. É outro ponto da mesma curva. O
+        O juiz 3B economiza mais que um limiar de {n(0.85, 2)}. Só que também erra mais, e ainda acrescenta de{" "}
+        {n(TRACK_A.smallJudge.secondsPerQuery[0], 1)} a {n(TRACK_A.smallJudge.secondsPerQuery[1], 1)} segundos por
+        consulta em CPU, dependendo da execução. É outro ponto da mesma curva. O
         Experimento 2 fez o juiz parecer melhor do que ele é. Meus negativos difíceis, de uma palavra só, eram fáceis.
         Os quase-acertos reais não são.
       </p>
@@ -186,11 +189,16 @@ export function SemanticCachePt() {
         todas as políticas erram mais ou menos um acerto em cada dez, ou mais.
       </p>
       <p>
-        Uma ressalva vale para todos os números do Track A. O conjunto de dados só rotula cada pergunta em relação à
-        própria original. Então, quando uma consulta cai numa pergunta <em>diferente</em> do cache, eu conto como erro,
-        mesmo sem rótulo dizendo isso. Os números de resposta errada são um limite superior. Os de resposta economizada,
-        um limite inferior. Exportei esses casos para rotular à mão, e vou atualizar este artigo com os números
-        corrigidos.
+        O conjunto de dados só rotula cada pergunta em relação à própria original. Então, quando uma consulta cai numa
+        pergunta <em>diferente</em> do cache, não há rótulo dizendo se a resposta está certa. Rotulei esses casos à
+        mão. Para cada um, perguntei se a resposta da pergunta do cache responderia a consulta. Dos{" "}
+        {n(HAND_LABELS.pairs)} pares, {n(HAND_LABELS.labeled)} ganharam rótulo e {n(HAND_LABELS.unknown)} ficaram em
+        aberto. Por isso os números que dependem deles viram faixas. A maioria era mesmo resposta errada. Com limiar de{" "}
+        {n(HAND_LABELS.threshold, 2)}, as perguntas relacionadas receberam resposta errada em{" "}
+        {n(HAND_LABELS.relatedWrongPct.labeled[0], 1)} a {pct(HAND_LABELS.relatedWrongPct.labeled[1], 1)} dos casos,
+        contra {pct(HAND_LABELS.relatedWrongPct.allWrong, 1)} quando eu contava todos como erro. Os rótulos baixam os
+        números de resposta errada de 1 a {n(HAND_LABELS.maxDropPoints)} pontos e não mudam nenhuma conclusão. A tabela
+        e as proporções acima ainda contam todos esses casos como erro. Então leia como um limite superior.
       </p>
 
       <h2>Um modelo treinado para a tarefa não ajudou</h2>
