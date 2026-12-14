@@ -154,4 +154,5 @@ export const en: Content = {
   },
   footer: { source: "Source code" },
   languageSwitch: { label: "Language" },
+  article: { updated: "Updated" },
 };

@@ -49,6 +49,12 @@ export function ArticleShell({ slug, locale, children }: { slug: ArticleSlug; lo
           <h1 className="article-title">{text.title}</h1>
           <p className="article-byline">
             {SITE.person} · <time dateTime={article.published}>{formatDate(article.published, locale)}</time>
+            {article.updated !== article.published && (
+              <>
+                {" "}
+                · {c.article.updated} <time dateTime={article.updated}>{formatDate(article.updated, locale)}</time>
+              </>
+            )}
           </p>
           <div className="article-body">{children}</div>
         </article>
