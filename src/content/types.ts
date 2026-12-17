@@ -38,4 +38,5 @@ export interface Content {
   contact: { heading: string; text: string; linkedin: string; github: string };
   footer: { source: string };
   languageSwitch: { label: string };
+  article: { updated: string };
 }
