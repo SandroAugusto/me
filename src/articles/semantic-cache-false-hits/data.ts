@@ -71,7 +71,10 @@ export const TRACK_A = {
   sampledPerKind: 150,
   /** Threshold only, with the hand labels: related questions served a wrong answer, low and high end. */
   wrongAtThreshold: { threshold: 0.75, relatedServedPct: [38, 40] },
+  /** Pair-by-pair test (part 1): the threshold that accepts only 1% of related questions. */
   onePercent: { threshold: 0.907, rewritesReusedPct: 29.5 },
+  /** Whole-cache test, threshold only, at the highest threshold in its table. */
+  wholeCacheMax: { threshold: 0.9, relatedWrongPct: 2.7, rewritesRightPct: 24.7 },
   /** Rewrites that matched a different cached question, at thresholds up to `upTo`. */
   otherOriginal: { pct: 3.3, upTo: 0.7 },
   /** qwen2.5:3b judge, with the hand labels. Seconds per query on CPU in the last two runs. */

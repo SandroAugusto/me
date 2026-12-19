@@ -121,8 +121,11 @@ export function SemanticCacheEn() {
         Real questions separate better, but not enough. At a threshold of {n(TRACK_A.wrongAtThreshold.threshold, 2)},
         the cache still gave a wrong answer to {n(TRACK_A.wrongAtThreshold.relatedServedPct[0])} to{" "}
         {pct(TRACK_A.wrongAtThreshold.relatedServedPct[1])} of related questions.
-        To get that under 1% I needed a threshold of {n(TRACK_A.onePercent.threshold, 3)}, which reused only{" "}
-        {pct(TRACK_A.onePercent.rewritesReusedPct, 1)} of rewrites.
+        In the separate pair-by-pair test, a threshold of {n(TRACK_A.onePercent.threshold, 3)} accepted only 1% of
+        related questions and reused {pct(TRACK_A.onePercent.rewritesReusedPct, 1)} of rewrites. In the whole-cache test
+        the table stops at {n(TRACK_A.wholeCacheMax.threshold, 2)}, where{" "}
+        {pct(TRACK_A.wholeCacheMax.relatedWrongPct, 1)} of related questions still got a wrong answer and only{" "}
+        {pct(TRACK_A.wholeCacheMax.rewritesRightPct, 1)} of rewrites got the right one.
       </p>
       <p>
         A full cache also brings its own errors. Even without tricky traffic, {pct(TRACK_A.otherOriginal.pct, 1)} of
