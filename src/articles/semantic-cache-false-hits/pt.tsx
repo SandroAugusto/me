@@ -126,9 +126,11 @@ export function SemanticCachePt() {
         Perguntas reais se separam melhor. Mas não o suficiente. Com limiar de{" "}
         {n(TRACK_A.wrongAtThreshold.threshold, 2)}, o cache ainda errou a resposta de{" "}
         {n(TRACK_A.wrongAtThreshold.relatedServedPct[0])} a {pct(TRACK_A.wrongAtThreshold.relatedServedPct[1])} das
-        perguntas relacionadas. Para ficar abaixo de 1%, precisei
-        de um limiar de {n(TRACK_A.onePercent.threshold, 3)}. Com ele, só {pct(TRACK_A.onePercent.rewritesReusedPct, 1)}{" "}
-        das reescritas foram reaproveitadas.
+        perguntas relacionadas. No teste separado, par a par, o limiar de {n(TRACK_A.onePercent.threshold, 3)} aceitou
+        só 1% das perguntas relacionadas e reaproveitou {pct(TRACK_A.onePercent.rewritesReusedPct, 1)} das reescritas. No
+        teste com o cache inteiro, a tabela vai até {n(TRACK_A.wholeCacheMax.threshold, 2)}: ali,{" "}
+        {pct(TRACK_A.wholeCacheMax.relatedWrongPct, 1)} das perguntas relacionadas ainda receberam resposta errada, e
+        só {pct(TRACK_A.wholeCacheMax.rewritesRightPct, 1)} das reescritas receberam a resposta certa.
       </p>
       <p>
         Um cache cheio também tem erro próprio. Mesmo sem perguntas feitas para confundir, {pct(TRACK_A.otherOriginal.pct, 1)} das
